@@ -1,3 +1,6 @@
 [submodule "NtyCo"]
 	path = NtyCo
 	url = https://github.com/wangbojing/NtyCo.git
+[submodule "cJSON"]
+	path = cJSON
+	url = https://github.com/DaveGamble/cJSON.git
