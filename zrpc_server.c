@@ -45,17 +45,76 @@
 
 #include "nty_coroutine.h"
 #include "zrpc.h"
-
+#include "cJSON.h"
 #include <arpa/inet.h>
 
 #define MAX_CLIENT_NUM			1000000
 #define TIME_SUB_MS(tv1, tv2)  ((tv1.tv_sec - tv2.tv_sec) * 1000 + (tv1.tv_usec - tv2.tv_usec) / 1000)
 
+/*
+char *sayhello_request = "{         
+        "method": "sayhello",   
+        "param": {                
+            "msg": "zrpc nb",  
+            "length": 7           
+        },                          
+        "callerid": 12345        
+}";
+*/
 
+char *sayhello_response = "{ \n \
+        \"method\": \"sayhello\", \n \
+        \"result\": \"bn cprz\", \n \
+        \"callerid\": 12345 \n \
+    }";
+
+char *add_response = "{ \n \
+        \"method\": \"add\", \n \
+        \"result\": \"16\", \n \
+        \"callerid\": 12346 \n \
+    }";
+
+char *sub_response = "{ \n \
+        \"method\": \"sub\", \n \
+        \"result\": \"3.3\", \n \
+        \"callerid\": 12347 \n \
+}";
+
+char *no_response = "{ \n \
+        \"method\": \"no\", \n \
+        \"result\": \"no found\", \n \
+        \"callerid\": 12347 \n \
+}"; 
+
+char *zrpc_process(char *json){
+
+    cJSON *root = cJSON_Parse(json);
+    if (root == NULL){
+        return NULL;
+    }
+
+    cJSON *method = cJSON_GetObjectItem(root, "method");
+
+    if (strcmp(method->valuestring, "sayhello") == 0){
+        return sayhello_response;
+    }else if (strcmp(method->valuestring, "add") == 0){
+        return add_response;
+    }else if (strcmp(method->valuestring, "sub") == 0){
+        return sub_response;
+    }else{
+        return no_response;
+    }
+
+    // cJSON *params = cJSON_GetObjectItem(root, "param");
+
+    // cJSON *msg = cJSON_GetObjectItem(root, "msg");
+
+     
+}
 
 void zprc_handle(void *arg) {
 	int fd = *(int *)arg;
-	free(arg);
+	zrpc_free(arg);
 	int ret = 0;
 
 
@@ -77,8 +136,8 @@ void zprc_handle(void *arg) {
 
         unsigned int crc32 = *(unsigned int *)header;
         unsigned short length = *(unsigned short *)(header + 4);
-
-        char *payload = malloc((length + 1) * sizeof(char *));
+        
+        char *payload = zrpc_malloc((length + 1) * sizeof(char *));
         if (!payload) continue;
         memset(payload, 0, (length + 1) * sizeof(char *));
 
@@ -87,13 +146,14 @@ void zprc_handle(void *arg) {
         assert(ret == length);
 
         printf("request: %s\n", payload);
+        char *response = zrpc_process(process);
 
         char *resheader = zrpc_header_encode(response);
         ret = send(fd, resheader, ZPRC_HEADER_LENGTH, 0);
         ret = send(fd, response, strlen(response), 0);
 
-        free(resheader);
-        free(payload);
+        zrpc_free(resheader);
+        zrpc_free(payload);
 	}   
 }
 
@@ -134,7 +194,7 @@ void zprc_listen(void *arg) {
 		printf("new client comming\n");
 
 		nty_coroutine *read_co;
-		int *arg = malloc(sizeof(int));
+		int *arg = zrpc_malloc(sizeof(int));
 		*arg = cli_fd;
 		nty_coroutine_create(&read_co, zprc_handle, arg);
 

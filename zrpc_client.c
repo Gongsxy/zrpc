@@ -1,3 +1,6 @@
+#define _GNU_SOURCE
+#include <dlfcn.h>
+
 
 #include <stdio.h>
 #include <string.h>
@@ -93,27 +96,36 @@ char *sub_request = "{          \n \
         \"callerid\": 12347     \n \
 }";
 
+char *mud_request = "{          \n \
+        \"method\": \"sub\",    \n \
+        \"param\": {            \n \
+            \"a\": 2.4,         \n \
+            \"b\": 3.6          \n \
+        },                      \n \
+        \"callerid\": 12348     \n \
+}";
+
 char *response = "{ \n \
         \"method\": \"sayhello\", \n \
         \"result\": \"bn cprz\", \n \
         \"callerid\": 12345 \n \
-    }";
+}";
     
 
-int main(){
-
+int zrpc_client_session(void){
     const char *ip = "192.168.159.137";
     unsigned short port = 9096;
 
     int connfd = connect_tcpserver(ip, port);
 
-    char *header = zrpc_header_encode(add_request);
+    char *request = add_request;
+    char *header = zrpc_header_encode(request);
     int sent = send(connfd, header, ZRPC_HEADER_LENGTH, 0);
 
-    sent = send(connfd, add_request, strlen(add_request), 0);
-    printf("request: %s\n", add_request);
+    sent = send(connfd, request, strlen(request), 0);
+    printf("request: %s\n", request);
 
-    free(header);
+    zrpc_free(header);
 
     // recv
     char resheader[ZRPC_HEADER_LENGTH] = {0};
@@ -124,7 +136,7 @@ int main(){
         unsigned int crc32 = *(unsigned int *)resheader;
         unsigned short length = *(unsigned short *)(resheader + 4);
 
-        char *payload = malloc((length + 1) * sizeof(char *));
+        char *payload = zrpc_malloc((length + 1) * sizeof(char *));
         if (!payload) return 0;
         memset(payload, 0, (length + 1) * sizeof(char *));
 
@@ -138,5 +150,64 @@ int main(){
 
     close(connfd);
 
-    free(payload);
+    zrpc_free(payload);
+}
+
+
+const char *zrpc_caller_name(){
+
+   void *return_addr =  __builtin_return_address(1);
+    Dl_info info;
+    if(0 != dladdr(return_addr, &info) && info.dli_sname != NULL){
+        return info.dli_sname;
+    }
+    return 0;
+}
+
+char *zrpc_request_json_encode(int numargs, ...){
+
+    cJSON *root = cJSON_CreteObject();
+
+    cJSON_AddStringToObject(root, "method", method);
+    
+    cJSON *param = cJSON_CreateObject();
+
+    
+}
+
+char *zrpc_response_json_decode(char *response){
+
+
+}
+
+char *sayhello(char *msg, int lengh){
+    char *request = zrpc_request_json_encode(2, msg, length);   // encode json
+    char *response = zrpc_client_session(sayhello_request);     // send request and recv response
+    char *result = zrpc_response_json_decode(response);         // decode response and get result
+
+}
+
+int add (int a, int b){
+    char *request = zrpc_request_json_encode(2, a, b);   // encode json
+    char *response = zrpc_client_session(add_request);     // send request and recv response
+    char *result = zrpc_response_json_decode(response);    // decode response and get result
+}
+
+float sub(float a, float b){
+    char *request = zrpc_request_json_encode(2, a, b);   // encode json
+    char *response = zrpc_client_session(sub_request);     // send request and recv response
+    char *result = zrpc_response_json_decode(response);         // decode response and get result
+}
+
+double mud(double a, double b){
+    char *request = zrpc_request_json_encode(2, a, b);   // encode json
+    char *response = zrpc_client_session(mud_request);     // send request and recv response
+    char *result = zrpc_response_json_decode(response);         // decode response and get result
+}
+
+
+int main(){
+
+    return zrpc_client_session();
+
 }

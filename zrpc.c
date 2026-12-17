@@ -4,7 +4,7 @@
 
 #include <stdlib.h>
 #include <string.h>
-
+#include <stddef.h>
 
 static unsigned int crc32_table[ZRPC_CRC32_TABLE_LENGTH] = {0};
 
@@ -41,9 +41,17 @@ int check_packet(unsigned char *payload, int length, unsigned int crc) {
     return 0;
 }
 
+void *zrpc_malloc(size_t size){
+    return malloc(size);
+}
+
+void zrpc_free(void *ptr){
+    return free(ptr);
+}
+
 char *zrpc_header_encode(char *msg){
 
-    char *header = malloc(ZRPC_HEADER_LENGTH);
+    char *header = zrpc_malloc(ZRPC_HEADER_LENGTH);
 
     unsigned int crc32 = calc_crc32(msg, strlen(msg));
     *(unsigned int *)header = crc32;
