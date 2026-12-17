@@ -2,6 +2,10 @@
 
 #include "zrpc.h"
 
+#include <stdlib.h>
+#include <string.h>
+
+
 static unsigned int crc32_table[ZRPC_CRC32_TABLE_LENGTH] = {0};
 
 static void __attribute__((constructor(1000))) init_crc32_table() {
