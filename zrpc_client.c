@@ -6,6 +6,8 @@
 #include <unistd.h>
 #include <assert.h>
 
+#include "zrpc.h"
+
 #define ZRPC_HEADER_LENGTH  6
 #define ZRPC_CRC32_TABLE_LENGTH 256
 
@@ -62,17 +64,6 @@ int connect_tcpserver(const char *ip, unsigned short port) {
 
     return connfd;
 
-}
-
-char *zrpc_header_encode(char *request){
-
-    char *header = malloc(ZRPC_HEADER_LENGTH);
-
-    unsigned int crc32 = calc_crc32(request, strlen(request));
-    *(unsigned int *)header = crc32;
-    *(unsigned short *)(header + 4) = (unsigned short)strlen(request);
-
-    return header;
 }
 
 char *sayhello_request = "{         \n \
