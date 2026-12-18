@@ -130,19 +130,19 @@ int zrpc_client_session(void){
     // recv
     char resheader[ZRPC_HEADER_LENGTH] = {0};
 
-        int ret = recv(connfd, resheader, ZRPC_HEADER_LENGTH, 0);
-        assert(ret == ZRPC_HEADER_LENGTH) ;
+    int ret = recv(connfd, resheader, ZRPC_HEADER_LENGTH, 0);
+    assert(ret == ZRPC_HEADER_LENGTH) ;
 
-        unsigned int crc32 = *(unsigned int *)resheader;
-        unsigned short length = *(unsigned short *)(resheader + 4);
+    unsigned int crc32 = *(unsigned int *)resheader;
+    unsigned short length = *(unsigned short *)(resheader + 4);
 
-        char *payload = zrpc_malloc((length + 1) * sizeof(char *));
-        if (!payload) return 0;
-        memset(payload, 0, (length + 1) * sizeof(char *));
+    char *payload = zrpc_malloc((length + 1) * sizeof(char *));
+    if (!payload) return 0;
+    memset(payload, 0, (length + 1) * sizeof(char *));
 
 
-        ret = recv(connfd, payload, length, 0);
-        assert(ret == length);
+    ret = recv(connfd, payload, length, 0);
+    assert(ret == length);
     
 
 

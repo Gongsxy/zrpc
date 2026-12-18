@@ -1,6 +1,10 @@
 #ifndef __ZRPC_H__
 #define __ZRPC_H__
 
+#include "cJSON.h"
+
+
+
 #define ZRPC_HEADER_LENGTH  6
 #define ZRPC_CRC32_TABLE_LENGTH 256
 

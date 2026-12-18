@@ -126,9 +126,9 @@ void zprc_handle(void *arg) {
 
 	while (1) {
 		
-		char header[ZPRC_HEADER_LENGTH] = {0};
+		char header[ZRPC_HEADER_LENGTH] = {0};
 
-        int ret = recv(fd, header, ZPRC_HEADER_LENGTH, 0);
+        int ret = recv(fd, header, ZRPC_HEADER_LENGTH, 0);
         if(ret == 0){
             close(fd);
             break;
@@ -149,7 +149,7 @@ void zprc_handle(void *arg) {
         char *response = zrpc_process(process);
 
         char *resheader = zrpc_header_encode(response);
-        ret = send(fd, resheader, ZPRC_HEADER_LENGTH, 0);
+        ret = send(fd, resheader, ZRPC_HEADER_LENGTH, 0);
         ret = send(fd, response, strlen(response), 0);
 
         zrpc_free(resheader);
