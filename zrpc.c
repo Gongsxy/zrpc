@@ -9,6 +9,9 @@
 #include <assert.h>
 #include <stdio.h>
 #include <arpa/inet.h>
+#include <errno.h>
+#include <sys/socket.h>
+#include <netdb.h>
 
 
 #include "zrpc.h"
@@ -70,7 +73,7 @@ char *zrpc_header_encode(char *msg){// 算出头包6字节
 
 
 char *zrpc_server_ip;
-short zrpc_server_port;
+unsigned short zrpc_server_port;
 
 struct zrpc_func *zrpc_caller_table = NULL;
 
@@ -424,7 +427,7 @@ int zrpc_decode_method_json_find(void){// load json and insert chain
     return 0;
 }
 
-int zrpc_decode_method_head_json_find(){
+int zrpc_decode_method_head_json_find(void){
 
 
     FILE *method_h = fopen(RPC_METHOD_H, "r+");    
@@ -527,36 +530,115 @@ int connect_tcpserver(const char *ip, unsigned short port) {
 }
 
 
+
+int recv_all(int fd, void *buf, size_t len){
+    size_t total = 0;
+    char *p = buf;
+
+    while (total < len) {
+
+        ssize_t ret = recv(fd, p + total, len - total, 0);
+
+        if (ret == 0) return -1; // 对端关闭连接
+
+        if (ret < 0) {
+            // 被信号中断，重新接收
+            if (errno == EINTR) continue;
+            return -1;
+        }
+
+        // 累计已接收的字节数
+        total += ret;
+    }
+
+    return 0;
+}
+
+
+int send_all(int fd, const void *buf, size_t len){
+    size_t total = 0;
+    const char *p = buf;
+
+    while (total < len) {
+
+        ssize_t ret = send(fd, p + total, len - total, MSG_NOSIGNAL);
+
+        if (ret < 0) {
+
+            if (errno == EINTR) continue;
+
+            return -1;
+        }
+
+        if (ret == 0) return -1;
+
+        total += ret;
+    }
+
+    return 0;
+}
+
+
 char *zrpc_client_session(char *request){
     // send json and recv json
-    const char *ip = "192.168.159.137";
-    unsigned short port = 9096;
 
-    int connfd = connect_tcpserver(ip, port);
+    // const char *ip = "192.168.159.137";
+    // unsigned short port = 9096;
+
+    int connfd = connect_tcpserver(zrpc_server_ip, zrpc_server_port);
+
+    if (connfd < 0) return NULL;
 
     char *header = zrpc_header_encode(request);
-    int sent = send(connfd, header, ZRPC_HEADER_LENGTH, 0);
 
-    sent = send(connfd, request, strlen(request), 0);
+    if (header == NULL) {
+        close(connfd);
+        return NULL;
+    }
+
+    if (send_all(connfd, header, ZRPC_HEADER_LENGTH) < 0) {
+        zrpc_free(header);
+        close(connfd);
+        return NULL;
+    }
 
     zrpc_free(header);
+
+    if (send_all(connfd, request, strlen(request)) < 0) {
+        close(connfd);
+        return NULL;
+    }
 
     // recv
     char resheader[ZRPC_HEADER_LENGTH] = {0};
 
-    int ret = recv(connfd, resheader, ZRPC_HEADER_LENGTH, 0);
-    assert(ret == ZRPC_HEADER_LENGTH) ;
+    if (recv_all(connfd, resheader, ZRPC_HEADER_LENGTH) < 0) {
+        close(connfd);
+        return NULL;
+    }
 
-    unsigned int crc32 = *(unsigned int *)resheader;
-    unsigned short length = *(unsigned short *)(resheader + 4);
+    unsigned short length;
 
-    char *payload = zrpc_malloc((length + 1) * sizeof(char *));
-    if (!payload) return 0;
-    memset(payload, 0, (length + 1) * sizeof(char *));
+    memcpy(&length, resheader + 4, sizeof(length));
 
+    if (length == 0) {
+        close(connfd);
+        return NULL;
+    }
 
-    ret = recv(connfd, payload, length, 0);
-    assert(ret == length);
+    char *payload = zrpc_malloc((length + 1) * sizeof(char ));
+    if (!payload) {
+        close(connfd);
+        return NULL;
+    }
+
+    if (recv_all(connfd, payload, length) < 0) {
+        zrpc_free(payload);
+        close(connfd);
+        return NULL;
+    }
+
+    payload[length] = '\0';
 
     close(connfd);
 

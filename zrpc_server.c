@@ -50,12 +50,11 @@
 
 
 #include <arpa/inet.h>
+#include <stdint.h>
 
 
 
 #define MAX_CLIENT_NUM			1000000
-#define TIME_SUB_MS(tv1, tv2)  ((tv1.tv_sec - tv2.tv_sec) * 1000 + (tv1.tv_usec - tv2.tv_usec) / 1000)
-
 /*
 char *sayhello_request = "{         
         "method": "sayhello",   
@@ -152,32 +151,50 @@ void zprc_handle(void *arg) {// recv ,use zrpc_process, caculate header and send
 		
 		char header[ZRPC_HEADER_LENGTH] = {0};
 
-        int ret = recv(fd, header, ZRPC_HEADER_LENGTH, 0);
-        if(ret == 0){
-            close(fd);
+        if (recv_all(fd, header, ZRPC_HEADER_LENGTH) < 0) break;
+
+        // 2. 解析正文长度
+        unsigned short length;
+
+        memcpy(&length, header + 4, sizeof(length));
+
+        if (length == 0) break;
+        
+        char *payload = zrpc_malloc((length + 1) * sizeof(char ));
+        if (payload == NULL) break;
+
+        if (recv_all(fd, payload, length) < 0) {
+            zrpc_free(payload);
             break;
         }
 
-        unsigned int crc32 = *(unsigned int *)header;
-        unsigned short length = *(unsigned short *)(header + 4);
-        
-        char *payload = zrpc_malloc((length + 1) * sizeof(char *));
-        if (!payload) continue;
-        memset(payload, 0, (length + 1) * sizeof(char *));
-
-
-        ret = recv(fd, payload, length, 0);
-        assert(ret == length);
+        payload[length] = '\0';
 
         char *response = zrpc_process(payload);
 
-        char *resheader = zrpc_header_encode(response);
-        ret = send(fd, resheader, ZRPC_HEADER_LENGTH, 0);
-        ret = send(fd, response, strlen(response), 0);
-
-        zrpc_free(resheader);
         zrpc_free(payload);
-	}   
+
+        if (response == NULL) break;
+
+        char *resheader = zrpc_header_encode(response);
+        if (resheader == NULL) {
+            cJSON_free(response);
+            break;
+        }
+
+        int ret = send_all(fd, resheader, ZRPC_HEADER_LENGTH);
+
+        if (ret == 0) {
+            ret = send_all(fd, response, strlen(response));
+        }
+
+        // 8. 释放资源
+        zrpc_free(resheader);
+        cJSON_free(response);
+
+        if (ret < 0) break;
+    }
+	close(fd);
 }
 
 
@@ -216,12 +233,15 @@ int main(int argc, char *argv[]) {
 
     if (argc != 2) return 0;
 
-    zrpc_load_register(argv[1]);
+    if (zrpc_load_register(argv[1]) != 0) {
+        printf("加载配置文件失败\n");
+        return -1;
+    }
 
 	nty_coroutine *co = NULL;
 
 	int i = 0;
-	unsigned short base_port = 9096;
+	unsigned short base_port = zrpc_server_port;
 	nty_coroutine_create(&co, zprc_listen, &base_port);
 
 	nty_schedule_run(); //run

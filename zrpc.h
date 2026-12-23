@@ -17,6 +17,10 @@ struct zrpc_task{
 };
 
 
+extern char *zrpc_server_ip;
+extern unsigned short zrpc_server_port;
+
+
 typedef char *(*zrpc_response_json_encode_handler)(cJSON *params, struct zrpc_task *task);
 
 
@@ -55,6 +59,9 @@ int zrpc_load_register(char *filename);
 char *zrpc_client_session(char *request);
 char *zrpc_request_json_encode(int numargs, ...);
 char *zrpc_response_json_decode(char *json);
+
+int send_all(int fd, const void *buf, size_t len);
+int recv_all(int fd, void *buf, size_t len);
 
 
 #endif
