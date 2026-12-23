@@ -21,10 +21,16 @@
             "rettype": "float"
         },
         {
-            "method": "mud",
+            "method": "sum",
+            "params": ["a", "b", "c"],
+            "types": ["int", "int", "int"],
+            "rettype": "int"
+        },
+        {
+            "method": "multiply",
             "params": ["a", "b"],
-            "types": ["double", "double"],
-            "rettype": "double"
+            "types": ["int", "int"],
+            "rettype": "int"
         }
     ]
 }

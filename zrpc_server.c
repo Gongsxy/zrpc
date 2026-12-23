@@ -46,7 +46,12 @@
 #include "nty_coroutine.h"
 #include "zrpc.h"
 #include "cJSON.h"
+
+
+
 #include <arpa/inet.h>
+
+
 
 #define MAX_CLIENT_NUM			1000000
 #define TIME_SUB_MS(tv1, tv2)  ((tv1.tv_sec - tv2.tv_sec) * 1000 + (tv1.tv_usec - tv2.tv_usec) / 1000)
@@ -70,13 +75,13 @@ char *sayhello_response = "{ \n \
 
 char *add_response = "{ \n \
         \"method\": \"add\", \n \
-        \"result\": \"16\", \n \
+        \"result\": 16, \n \
         \"callerid\": 12346 \n \
     }";
 
 char *sub_response = "{ \n \
         \"method\": \"sub\", \n \
-        \"result\": \"3.3\", \n \
+        \"result\": 3.3, \n \
         \"callerid\": 12347 \n \
 }";
 
@@ -86,7 +91,9 @@ char *no_response = "{ \n \
         \"callerid\": 12347 \n \
 }"; 
 
-char *zrpc_process(char *json){
+
+
+char *zrpc_process(char *json){// Parse json and return response
 
     cJSON *root = cJSON_Parse(json);
     if (root == NULL){
@@ -94,35 +101,52 @@ char *zrpc_process(char *json){
     }
 
     cJSON *method = cJSON_GetObjectItem(root, "method");
+    cJSON *params = cJSON_GetObjectItem(root, "params");
+    cJSON *callerid = cJSON_GetObjectItem(root, "callerid");
+#if 0
+
+    struct zrpc_task *task = (struct zrpc_task *)zrpc_malloc(sizeof(struct zrpc_task));
+
+    task->method = method->valuestring;
+    task->callerid = callerid->valueint;
 
     if (strcmp(method->valuestring, "sayhello") == 0){
-        return sayhello_response;
+        return zrpc_response_json_encode_sayhello(params, task);
     }else if (strcmp(method->valuestring, "add") == 0){
-        return add_response;
+        return zrpc_response_json_encode_add(params, task);
     }else if (strcmp(method->valuestring, "sub") == 0){
-        return sub_response;
+        return zrpc_response_json_encode_sub(params, task);
+    }else if (strcmp(method->valuestring, "sum") == 0){
+        return zrpc_response_json_encode_sum(params, task);
     }else{
         return no_response;
     }
 
-    // cJSON *params = cJSON_GetObjectItem(root, "param");
+#else
 
-    // cJSON *msg = cJSON_GetObjectItem(root, "msg");
+    struct zrpc_func *func = zrpc_get_caller_table();
+    while(func){
+        if(0 == strcmp(method->valuestring, func->method)){
+            
+            struct zrpc_task *task = (struct zrpc_task *)zrpc_malloc(sizeof(struct zrpc_task));
 
-     
+            task->method = method->valuestring;
+            task->callerid = callerid->valueint;
+
+            char *response = func->handler(params, task);
+
+            return response;
+        }
+        func = func->next;
+    }
+
+#endif
 }
 
-void zprc_handle(void *arg) {
+void zprc_handle(void *arg) {// recv ,use zrpc_process, caculate header and send
 	int fd = *(int *)arg;
 	zrpc_free(arg);
 	int ret = 0;
-
-
-    char *response = "{ \n \
-        \"method\": \"sayhello\", \n \
-        \"result\": \"bn cprz\", \n \
-        \"callerid\": 12345 \n \
-    }";
 
 	while (1) {
 		
@@ -145,8 +169,7 @@ void zprc_handle(void *arg) {
         ret = recv(fd, payload, length, 0);
         assert(ret == length);
 
-        printf("request: %s\n", payload);
-        char *response = zrpc_process(process);
+        char *response = zrpc_process(payload);
 
         char *resheader = zrpc_header_encode(response);
         ret = send(fd, resheader, ZRPC_HEADER_LENGTH, 0);
@@ -174,24 +197,9 @@ void zprc_listen(void *arg) {
 	listen(fd, 20);
 	printf("listen port : %d\n", port);
 
-	
-	struct timeval tv_begin;
-	gettimeofday(&tv_begin, NULL);
-
 	while (1) {
 		socklen_t len = sizeof(struct sockaddr_in);
 		int cli_fd = accept(fd, (struct sockaddr*)&remote, &len);
-		if (cli_fd % 1000 == 999) {
-
-			struct timeval tv_cur;
-			memcpy(&tv_cur, &tv_begin, sizeof(struct timeval));
-			
-			gettimeofday(&tv_begin, NULL);
-			int time_used = TIME_SUB_MS(tv_begin, tv_cur);
-			
-			printf("client fd : %d, time_used: %d\n", cli_fd, time_used);
-		}
-		printf("new client comming\n");
 
 		nty_coroutine *read_co;
 		int *arg = zrpc_malloc(sizeof(int));
@@ -205,6 +213,11 @@ void zprc_listen(void *arg) {
 
 
 int main(int argc, char *argv[]) {
+
+    if (argc != 2) return 0;
+
+    zrpc_load_register(argv[1]);
+
 	nty_coroutine *co = NULL;
 
 	int i = 0;

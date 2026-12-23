@@ -1,0 +1,18 @@
+{
+    "remote": "192.168.159.137",
+    "port": 9096,
+    "config": [
+        {
+            "method": "add",
+            "params": ["a", "b"],
+            "types": ["int", "int"],
+            "rettype": "int"
+        },
+        {
+            "method": "multiply",
+            "params": ["a", "b"],
+            "types": ["int", "int"],
+            "rettype": "int"
+        }
+    ]
+}
