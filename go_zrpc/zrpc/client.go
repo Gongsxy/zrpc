@@ -11,6 +11,7 @@ package zrpc
 import "C"
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"sync"
@@ -20,6 +21,41 @@ import (
 // C 端的注册链表和 callerid 都是全局变量，示例把调用串行化。
 var mu sync.Mutex
 var ready bool
+
+// CallJSON 发送完整的 zrpc 请求，返回完整的 JSON 响应。
+// 调用前先 Init。旧 C 服务端要求方法已经注册，参数与处理函数匹配。
+func CallJSON(request string) (string, error) {
+	if len(request) > 65535 || !json.Valid([]byte(request)) {
+		return "", errors.New("请求必须是最多 65535 字节的 JSON")
+	}
+	var envelope struct {
+		Method   string
+		Params   map[string]json.RawMessage
+		CallerID *int32
+	}
+	if json.Unmarshal([]byte(request), &envelope) != nil ||
+		envelope.Method == "" || envelope.Params == nil || envelope.CallerID == nil {
+		return "", errors.New("请求需要 method、params 对象和整数 callerid")
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	if !ready {
+		return "", errors.New("请先调用 zrpc.Init")
+	}
+	input := C.CString(request)
+	defer C.free(unsafe.Pointer(input))
+	output := C.zrpc_client_session(input)
+	if output == nil {
+		return "", errors.New("zrpc 连接或收发失败")
+	}
+	defer C.zrpc_free(unsafe.Pointer(output))
+	response := C.GoString(output)
+	if !json.Valid([]byte(response)) {
+		return "", errors.New("zrpc 响应不是有效 JSON")
+	}
+	return response, nil
+}
 
 // Init 在程序启动时调用一次，传入项目的 register.json。
 func Init(filename string) error {

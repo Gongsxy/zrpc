@@ -70,7 +70,7 @@ char *sayhello_response = "{ \n \
         \"method\": \"sayhello\", \n \
         \"result\": \"bn cprz\", \n \
         \"callerid\": 12345 \n \
-    }";
+}";
 
 char *add_response = "{ \n \
         \"method\": \"add\", \n \
@@ -90,6 +90,13 @@ char *no_response = "{ \n \
         \"callerid\": 12347 \n \
 }"; 
 
+
+
+static zrpc_callback_t g_callback = NULL;
+
+void zrpc_set_callback(zrpc_callback_t callback) {
+    g_callback = callback;
+}
 
 
 char *zrpc_process(char *json){// Parse json and return response
@@ -123,24 +130,50 @@ char *zrpc_process(char *json){// Parse json and return response
 
 #else
 
+    if(!cJSON_IsString(method) || !cJSON_IsObject(params) || !cJSON_IsNumber(callerid)){
+        cJSON_Delete(root);
+        return NULL;
+    }
+
     struct zrpc_func *func = zrpc_get_caller_table();
+
+    char *response = NULL;
+
     while(func){
         if(0 == strcmp(method->valuestring, func->method)){
+
+            if(func->handler == NULL){
+                break;
+            }
+
+            struct zrpc_task task = {0};
+
+            task.method = method->valuestring;
+            task.callerid = callerid->valueint;
             
-            struct zrpc_task *task = (struct zrpc_task *)zrpc_malloc(sizeof(struct zrpc_task));
+            response = func->handler(params, &task);
 
-            task->method = method->valuestring;
-            task->callerid = callerid->valueint;
-
-            char *response = func->handler(params, task);
-
-            return response;
+            break;
         }
         func = func->next;
     }
+    cJSON_Delete(root);
+
+    return response;
 
 #endif
 }
+
+
+static void zrpc_response_free(char *response) {
+
+    if (g_callback != NULL) {
+        zrpc_free(response);
+    } else {
+        cJSON_free(response);
+    }
+}
+
 
 void zprc_handle(void *arg) {// recv ,use zrpc_process, caculate header and send
 	int fd = *(int *)arg;
@@ -170,7 +203,12 @@ void zprc_handle(void *arg) {// recv ,use zrpc_process, caculate header and send
 
         payload[length] = '\0';
 
-        char *response = zrpc_process(payload);
+        char *response = NULL;
+        if (g_callback != NULL){
+            response = g_callback(payload);
+        }else{
+            response = zrpc_process(payload);
+        }
 
         zrpc_free(payload);
 
@@ -178,7 +216,7 @@ void zprc_handle(void *arg) {// recv ,use zrpc_process, caculate header and send
 
         char *resheader = zrpc_header_encode(response);
         if (resheader == NULL) {
-            cJSON_free(response);
+            zrpc_response_free(response);
             break;
         }
 
@@ -190,7 +228,7 @@ void zprc_handle(void *arg) {// recv ,use zrpc_process, caculate header and send
 
         // 8. 释放资源
         zrpc_free(resheader);
-        cJSON_free(response);
+        zrpc_response_free(response);
 
         if (ret < 0) break;
     }
@@ -228,7 +266,21 @@ void zprc_listen(void *arg) {
 }
 
 
+#ifndef ZRPC_BUILD_LIB
 
+int main(int argc, char *argv[]) {
+
+    if(argc != 2) return -1;
+
+    if(zrpc_load_register(argv[1]) != 0) {
+        return -1;
+    }
+
+    return zrpc_server_start(zrpc_server_port);
+}
+
+#endif
+/*
 int main(int argc, char *argv[]) {
 
     if (argc != 2) return 0;
@@ -243,6 +295,26 @@ int main(int argc, char *argv[]) {
 	int i = 0;
 	unsigned short base_port = zrpc_server_port;
 	nty_coroutine_create(&co, zprc_listen, &base_port);
+
+	nty_schedule_run(); //run
+
+	return 0;
+}
+    */
+
+int zrpc_server_start(unsigned short port) {
+
+    if(port == 0) return -1;
+    if (g_callback == NULL && zrpc_get_caller_table() == NULL) {
+
+        printf("No RPC handler registered\n");
+
+        return -1;
+    }
+
+	nty_coroutine *co = NULL;
+
+	nty_coroutine_create(&co, zprc_listen, &port);
 
 	nty_schedule_run(); //run
 

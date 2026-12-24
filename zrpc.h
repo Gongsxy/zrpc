@@ -11,6 +11,11 @@
 
 #define ZRPC_PARAMS_MAX_COUNT       16
 
+
+typedef char *(*zrpc_callback_t)(char *request);
+
+
+
 struct zrpc_task{
     char *method;
     unsigned int callerid;
@@ -21,8 +26,8 @@ extern char *zrpc_server_ip;
 extern unsigned short zrpc_server_port;
 
 
-typedef char *(*zrpc_response_json_encode_handler)(cJSON *params, struct zrpc_task *task);
 
+typedef char *(*zrpc_response_json_encode_handler)(cJSON *params, struct zrpc_task *task);
 
 struct zrpc_func{
     char *method;
@@ -55,6 +60,11 @@ int zrpc_load_register(char *filename);
 // char *zrpc_response_json_decode(char *response);
 
 
+// server
+void zrpc_set_callback(zrpc_callback_t callback);
+int zrpc_server_start(unsigned short port);
+
+
 // client
 char *zrpc_client_session(char *request);
 char *zrpc_request_json_encode(int numargs, ...);
@@ -62,6 +72,5 @@ char *zrpc_response_json_decode(char *json);
 
 int send_all(int fd, const void *buf, size_t len);
 int recv_all(int fd, void *buf, size_t len);
-
 
 #endif

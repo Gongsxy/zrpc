@@ -1,5 +1,18 @@
 # 用 Go 调用已有的 C 版 zrpc
 
+## 先看 Go 和 C 怎样互相调用
+
+在 Ubuntu 安装 Go 1.20 或更新版本和 GCC 后，从仓库根目录执行
+
+```sh
+cd go_zrpc
+CGO_ENABLED=1 go run ./cmd/callback
+```
+
+这个示例不联网。按输出顺序读 cmd/callback/main.go 的 main、bridge.c 的 dispatch_json、main.go 的 GoZrpcHandler，最后回到 main。预期结果为 9。用包目录运行才能一起编译 bridge.c。这个示例还没有接入独立的 C 服务端。
+
+## 通过 TCP 调用现有 C 服务端
+
 在 Ubuntu 的 zrpc 项目根目录打开两个终端。需要 Go 1.20 或更新版本、GCC 和 Make，使用项目现有的服务端和 libzrpc_method.so。
 
 终端一启动服务端。如果服务已经在运行，无需重复启动。
@@ -31,6 +44,16 @@ LD_LIBRARY_PATH="$PWD/go_zrpc" strace -f -e trace=connect ./go_zrpc/go_client
 
 ## 使用范围
 
-仅用已验证的 register.json 和小整数做学习实验。C 客户端当前固定连接 192.168.159.137:9096，修改 JSON 不会改变目的地址。C 端依赖返回地址和 dladdr 查找函数名，因此示例保留栈帧并关闭优化。
+仅用已验证的 register.json 和小整数做学习实验。C 客户端从 register.json 读取 remote 和 port。原有 Add 依赖返回地址和 dladdr 查找函数名，因此示例保留栈帧并关闭优化。
 
-Go 返回的 error 只能覆盖初始化状态、路径检查及 C 注册函数报告的错误。当前 C 层对收包使用 assert，断网或短读可能终止整个进程。这个示例尚未接入 AI-Chat。
+也可以在 main.go 的 Init 成功后调用通用接口，直接发送完整请求。
+
+```go
+reply, err := zrpc.CallJSON(`{"method":"add","params":{"a":4,"b":5},"callerid":1}`)
+if err != nil {
+    log.Fatal(err)
+}
+fmt.Println(reply)
+```
+
+CallJSON 会把 C 收发失败返回的空指针转换成 Go 错误。原有 Add 仍可能在断网时崩溃。现有 C 服务端缺少方法和参数检查，请只调用已实现的方法并传入匹配的参数。这个示例尚未接入 AI-Chat。
