@@ -4,3 +4,6 @@
 [submodule "cJSON"]
 	path = cJSON
 	url = https://github.com/DaveGamble/cJSON.git
+[submodule "ck"]
+	path = ck
+	url = https://github.com/concurrencykit/ck.git
